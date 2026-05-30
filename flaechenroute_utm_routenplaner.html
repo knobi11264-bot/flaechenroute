@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flächenroute – UTM, Notion & Routenplaner</title>
+  <style>
+    :root { --bg:#f6f1e8; --card:#fffaf0; --ink:#2f2a23; --muted:#6b6258; --line:#ded3c2; --accent:#7a5b32; --accent2:#395b3f; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); line-height:1.45; }
+    main { max-width:1180px; margin:0 auto; padding:28px 18px 48px; }
+    h1 { margin:0 0 6px; font-size:2rem; }
+    h2 { margin:0 0 12px; font-size:1.25rem; }
+    h3 { margin:0 0 8px; font-size:1.05rem; }
+    p { margin:0 0 12px; color:var(--muted); }
+    .grid { display:grid; grid-template-columns:1fr; gap:16px; }
+    @media (min-width:900px){ .grid.two { grid-template-columns:1fr 1fr; } }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; box-shadow:0 8px 24px rgba(70,51,28,.08); }
+    textarea,input { width:100%; border:1px solid var(--line); border-radius:12px; padding:12px; background:#fffef9; color:var(--ink); font:inherit; }
+    textarea { min-height:230px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.92rem; resize:vertical; }
+    .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    button,a.button { border:0; border-radius:999px; padding:10px 15px; background:var(--accent); color:white; font-weight:700; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:8px; }
+    button.secondary,a.button.secondary { background:var(--accent2); }
+    button.light,a.button.light { background:#e7dcc9; color:var(--ink); }
+    .small { font-size:.9rem; color:var(--muted); }
+    .result { overflow:auto; border:1px solid var(--line); border-radius:14px; background:#fffef9; }
+    table { width:100%; border-collapse:collapse; min-width:980px; font-size:.9rem; }
+    th,td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    th { background:#efe4d2; position:sticky; top:0; z-index:1; }
+    td a { color:#1756a9; font-weight:700; }
+    .note { border-left:4px solid var(--accent2); padding-left:12px; color:var(--muted); }
+    .error { color:#9b1c1c; font-weight:700; }
+    .ok { color:var(--accent2); font-weight:700; }
+    .routebox { border:1px solid var(--line); border-radius:14px; background:#fffef9; padding:14px; margin-top:12px; }
+    .mutedbox { background:#f0e6d5; border-radius:12px; padding:12px; }
+  </style>
+</head>
+<body>
+<main>
+  <header style="margin-bottom:20px;">
+    <h1>Flächenroute – UTM, Notion & Routenplaner</h1>
+    <p>Konverter für EPSG:25833 / UTM Zone 33N → WGS84. Erzeugt Google-Maps-Links, Notion-CSV und einfache Routenlinks.</p>
+  </header>
+
+  <section class="grid two">
+    <div class="card">
+      <h2>Einzelpunkt</h2>
+      <p>UTM X und UTM Y eintragen. Die App erzeugt Latitude, Longitude und den Google-Maps-Link.</p>
+      <div class="grid two">
+        <label>UTM X<input id="singleX" value="460033.50" /></label>
+        <label>UTM Y<input id="singleY" value="5764844.67" /></label>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button onclick="convertSingle()">Umrechnen</button>
+        <a id="singleMaps" class="button secondary" href="#" target="_blank" rel="noreferrer">Google Maps öffnen</a>
+      </div>
+      <div id="singleResult" class="note" style="margin-top:14px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>Listenformat</h2>
+      <p>Eine Zeile pro Fläche. Spalten mit Semikolon trennen:</p>
+      <p class="small"><b>Gemarkung;Flur;Flurstück;UTM_X;UTM_Y</b></p>
+      <div class="row">
+        <button onclick="convertList()">Liste umrechnen</button>
+        <button class="secondary" onclick="copyCsv()">CSV kopieren</button>
+        <button class="secondary" onclick="downloadCsv()">CSV herunterladen</button>
+        <button class="light" onclick="loadSample()">Beispiel laden</button>
+      </div>
+      <p class="small" style="margin-top:12px;">Tipp: Die heruntergeladene CSV kannst du direkt nach Notion importieren.</p>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:16px;">
+    <h2>Flächenliste</h2>
+    <textarea id="inputRows"></textarea>
+  </section>
+
+  <section class="card" style="margin-top:16px;">
+    <h2>Routenplaner</h2>
+    <div class="grid two">
+      <label>Startpunkt
+        <input id="routeStart" value="Potsdamer Landstraße 56, 14550 Groß Kreutz" />
+      </label>
+      <label>Verkehrsmittel
+        <select id="routeMode" style="width:100%; border:1px solid var(--line); border-radius:12px; padding:12px; background:#fffef9; font:inherit;">
+          <option value="driving">Auto</option>
+          <option value="walking">Zu Fuß</option>
+          <option value="bicycling">Fahrrad</option>
+        </select>
+      </label>
+    </div>
+    <div class="row" style="margin-top:12px;">
+      <button onclick="buildRoutes()">Routenlinks erzeugen</button>
+      <button class="secondary" onclick="copyRouteList()">Routenliste kopieren</button>
+    </div>
+    <p class="small" style="margin-top:12px;">Die Route nutzt die Reihenfolge der Tabelle. Google Maps berechnet daraus die Straßenführung. Feldwege, Schranken und Zufahrten müssen vor Ort geprüft werden.</p>
+    <div id="routeOutput"></div>
+  </section>
+
+  <section class="card" style="margin-top:16px;">
+    <h2>Ergebnis</h2>
+    <p id="status">Noch nicht berechnet.</p>
+    <div class="result">
+      <table id="resultTable">
+        <thead><tr><th>#</th><th>Gemarkung</th><th>Flur</th><th>Flurstück</th><th>UTM X</th><th>UTM Y</th><th>Latitude</th><th>Longitude</th><th>Google Maps</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const sampleRows = `Klein Muckrow;2;89/1;460033.50;5764844.67
+Klein Muckrow;2;135;459257.20;5765488.10
+Schuhlen-Wiese;3;629;438364.50;5769280.32
+Niewisch;4;129;447616.44;5769273.42
+Merz;2;42;455369.65;5783208.14
+Merz;3;32;455288.06;5783261.63
+Trebnitz;3;116;450765.81;5824528.63
+Ullersdorf;2;283;456139.69;5764910.90
+Reudnitz;4;69;455495.38;5774469.89
+Reudnitz;4;54;455269.61;5774728.67
+Reudnitz;4;48;455076.53;5774882.43`;
+
+let lastCsv = "";
+let lastPoints = [];
+let lastRouteText = "";
+
+function parseNumber(value) { return Number(String(value || "").trim().replace(",", ".")); }
+
+function utm33ToLatLon(easting, northing) {
+  const a=6378137.0, e=0.081819191, e1sq=0.006739497, k0=0.9996;
+  const x=easting-500000.0, y=northing, zoneCM=15*Math.PI/180;
+  const m=y/k0;
+  const mu=m/(a*(1-Math.pow(e,2)/4-3*Math.pow(e,4)/64-5*Math.pow(e,6)/256));
+  const e1=(1-Math.sqrt(1-Math.pow(e,2)))/(1+Math.sqrt(1-Math.pow(e,2)));
+  const j1=3*e1/2-27*Math.pow(e1,3)/32;
+  const j2=21*Math.pow(e1,2)/16-55*Math.pow(e1,4)/32;
+  const j3=151*Math.pow(e1,3)/96;
+  const j4=1097*Math.pow(e1,4)/512;
+  const fp=mu+j1*Math.sin(2*mu)+j2*Math.sin(4*mu)+j3*Math.sin(6*mu)+j4*Math.sin(8*mu);
+  const c1=e1sq*Math.pow(Math.cos(fp),2);
+  const t1=Math.pow(Math.tan(fp),2);
+  const r1=a*(1-Math.pow(e,2))/Math.pow(1-Math.pow(e,2)*Math.pow(Math.sin(fp),2),1.5);
+  const n1=a/Math.sqrt(1-Math.pow(e,2)*Math.pow(Math.sin(fp),2));
+  const d=x/(n1*k0);
+  const lat=fp-(n1*Math.tan(fp)/r1)*(Math.pow(d,2)/2-(5+3*t1+10*c1-4*Math.pow(c1,2)-9*e1sq)*Math.pow(d,4)/24+(61+90*t1+298*c1+45*Math.pow(t1,2)-252*e1sq-3*Math.pow(c1,2))*Math.pow(d,6)/720);
+  const lon=zoneCM+(d-(1+2*t1+c1)*Math.pow(d,3)/6+(5-2*c1+28*t1-3*Math.pow(c1,2)+8*e1sq+24*Math.pow(t1,2))*Math.pow(d,5)/120)/Math.cos(fp);
+  return { latitude:lat*180/Math.PI, longitude:lon*180/Math.PI };
+}
+
+function googleUrl(lat, lon) { return `https://www.google.com/maps?q=${lat.toFixed(8)},${lon.toFixed(8)}`; }
+function coordText(p) { return `${p.latitude.toFixed(8)},${p.longitude.toFixed(8)}`; }
+
+function convertSingle() {
+  const x=parseNumber(document.getElementById("singleX").value);
+  const y=parseNumber(document.getElementById("singleY").value);
+  const out=document.getElementById("singleResult");
+  const link=document.getElementById("singleMaps");
+  if(!Number.isFinite(x)||!Number.isFinite(y)){ out.innerHTML='<span class="error">Bitte gültige UTM-Koordinaten eingeben.</span>'; link.href="#"; return; }
+  const r=utm33ToLatLon(x,y), url=googleUrl(r.latitude,r.longitude);
+  link.href=url;
+  out.innerHTML=`<span class="ok">Berechnet</span><br>Latitude: <b>${r.latitude.toFixed(8)}</b><br>Longitude: <b>${r.longitude.toFixed(8)}</b><br>Google Maps: <a href="${url}" target="_blank" rel="noreferrer">${url}</a>`;
+}
+
+function convertList() {
+  const lines=document.getElementById("inputRows").value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+  const tbody=document.querySelector("#resultTable tbody");
+  tbody.innerHTML="";
+  const csv=[["Gemarkung","Flur","Flurstück","UTM_X","UTM_Y","Latitude","Longitude","Google_Maps"].join(";")];
+  lastPoints = [];
+  let ok=0,bad=0;
+  lines.forEach((line,i)=>{
+    const parts=line.split(";").map(s=>s.trim());
+    const gem=parts[0]||"", flur=parts[1]||"", flst=parts[2]||"";
+    const x=parseNumber(parts[3]), y=parseNumber(parts[4]);
+    const tr=document.createElement("tr");
+    if(!Number.isFinite(x)||!Number.isFinite(y)){
+      bad++;
+      tr.innerHTML=`<td>${i+1}</td><td>${gem}</td><td>${flur}</td><td>${flst}</td><td colspan="5" class="error">Koordinaten prüfen</td>`;
+    } else {
+      ok++;
+      const r=utm33ToLatLon(x,y), url=googleUrl(r.latitude,r.longitude);
+      const point = { index:i+1, gemarkung:gem, flur, flurstueck:flst, x, y, latitude:r.latitude, longitude:r.longitude, url, name:`${i+1}. ${gem} Flur ${flur} Flst. ${flst}` };
+      lastPoints.push(point);
+      tr.innerHTML=`<td>${i+1}</td><td>${gem}</td><td>${flur}</td><td>${flst}</td><td>${x}</td><td>${y}</td><td>${r.latitude.toFixed(8)}</td><td>${r.longitude.toFixed(8)}</td><td><a href="${url}" target="_blank" rel="noreferrer">öffnen</a></td>`;
+      csv.push([gem,flur,flst,x,y,r.latitude.toFixed(8),r.longitude.toFixed(8),url].join(";"));
+    }
+    tbody.appendChild(tr);
+  });
+  lastCsv=csv.join("\n");
+  document.getElementById("status").innerHTML=`<span class="ok">${ok} Punkte berechnet</span>${bad ? `, <span class="error">${bad} fehlerhaft</span>` : ""}.`;
+  return lastPoints;
+}
+
+async function copyCsv() {
+  if(!lastCsv) convertList();
+  try {
+    await navigator.clipboard.writeText(lastCsv);
+    document.getElementById("status").innerHTML='<span class="ok">CSV in die Zwischenablage kopiert.</span>';
+  } catch(e) {
+    document.getElementById("status").innerHTML='<span class="error">Kopieren nicht möglich. Bitte CSV herunterladen.</span>';
+  }
+}
+
+function downloadCsv() {
+  if(!lastCsv) convertList();
+  const blob=new Blob([lastCsv],{type:"text/csv;charset=utf-8"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url; a.download="flaechen_utm_wgs84_notion.csv";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function loadSample() {
+  document.getElementById("inputRows").value=sampleRows;
+  convertList();
+}
+
+function makeDirectionsUrl(origin, destination, waypoints, mode) {
+  const base = "https://www.google.com/maps/dir/?api=1";
+  const params = new URLSearchParams();
+  params.set("origin", origin);
+  params.set("destination", destination);
+  params.set("travelmode", mode || "driving");
+  if (waypoints.length) params.set("waypoints", waypoints.join("|"));
+  return `${base}&${params.toString()}`;
+}
+
+function buildRoutes() {
+  const points = convertList();
+  const start = document.getElementById("routeStart").value.trim();
+  const mode = document.getElementById("routeMode").value;
+  const out = document.getElementById("routeOutput");
+  out.innerHTML = "";
+  lastRouteText = "";
+
+  if (!start) {
+    out.innerHTML = `<div class="routebox error">Bitte einen Startpunkt eintragen.</div>`;
+    return;
+  }
+  if (!points.length) {
+    out.innerHTML = `<div class="routebox error">Keine gültigen Punkte vorhanden.</div>`;
+    return;
+  }
+
+  const chunks = [];
+  const maxStopsPerRoute = 10; 
+  let currentOrigin = start;
+  let i = 0;
+
+  while (i < points.length) {
+    const segmentPoints = points.slice(i, i + maxStopsPerRoute);
+    const destinationPoint = segmentPoints[segmentPoints.length - 1];
+    const waypointPoints = segmentPoints.slice(0, -1);
+    const url = makeDirectionsUrl(
+      currentOrigin,
+      coordText(destinationPoint),
+      waypointPoints.map(coordText),
+      mode
+    );
+    chunks.push({
+      number: chunks.length + 1,
+      origin: currentOrigin,
+      destination: destinationPoint.name,
+      points: segmentPoints,
+      url
+    });
+    currentOrigin = coordText(destinationPoint);
+    i += maxStopsPerRoute;
+  }
+
+  const html = chunks.map(chunk => {
+    const list = chunk.points.map(p => `<li>${p.name} – ${coordText(p)}</li>`).join("");
+    return `
+      <div class="routebox">
+        <h3>Teilroute ${chunk.number}</h3>
+        <p class="small"><b>Start:</b> ${chunk.origin}<br><b>Ziel:</b> ${chunk.destination}</p>
+        <ol>${list}</ol>
+        <a class="button secondary" href="${chunk.url}" target="_blank" rel="noreferrer">Teilroute ${chunk.number} in Google Maps öffnen</a>
+      </div>
+    `;
+  }).join("");
+
+  const allPointList = points.map(p => `${p.index}. ${p.name}: ${coordText(p)}`).join("\n");
+  lastRouteText = `Start: ${start}\n\n${allPointList}\n\n` + chunks.map(c => `Teilroute ${c.number}: ${c.url}`).join("\n\n");
+
+  out.innerHTML = `
+    <div class="mutedbox">
+      <b>${points.length} Kontrollpunkte</b> wurden in ${chunks.length} Google-Maps-Routenlink(s) vorbereitet.
+      Google Maps kann Zwischenziele begrenzen, deshalb werden längere Touren automatisch geteilt.
+    </div>
+    ${html}
+  `;
+}
+
+async function copyRouteList() {
+  if(!lastRouteText) buildRoutes();
+  try {
+    await navigator.clipboard.writeText(lastRouteText);
+    document.getElementById("routeOutput").insertAdjacentHTML("afterbegin", '<div class="routebox ok">Routenliste kopiert.</div>');
+  } catch(e) {
+    document.getElementById("routeOutput").insertAdjacentHTML("afterbegin", '<div class="routebox error">Kopieren nicht möglich.</div>');
+  }
+}
+
+document.getElementById("inputRows").value=sampleRows;
+convertSingle();
+convertList();
+</script>
+</body>
+</html>
